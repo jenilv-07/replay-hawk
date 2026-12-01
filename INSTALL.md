@@ -1,23 +1,76 @@
 # Replay Hawk installation guide
 
-This guide explains how to install and operate Replay Hawk on a Debian machine
-that has **no internet connection**.
+This guide explains how to install and operate Replay Hawk using its signed APT
+repository or a standalone package on a machine without internet access.
 
 ## Requirements
 
-- A supported Debian system using the same CPU architecture as the package
-  (`amd64`, `arm64`, and so on).
+- A supported Debian or Ubuntu system using `amd64` architecture.
 - `systemd`, Bash, glibc, and debconf from the standard Debian installation.
 - Root or `sudo` access.
 - One or more network interfaces dedicated to authorized packet replay.
 - At least one `.pcap` or `.pcapng` capture file.
 
 The package includes `tcpreplay` and its non-core shared libraries. The target
-machine does not need to download them. Build the package on the oldest Debian
-release that you plan to support; binaries built on a newer Debian release may
-require a newer glibc.
+does not need to install a separate `tcpreplay` package.
 
-## 1. Check the target architecture
+## Option A: install from the signed APT repository
+
+This method is recommended for connected systems because normal `apt` commands
+can install and upgrade Replay Hawk.
+
+### 1. Install repository prerequisites
+
+```sh
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg
+```
+
+### 2. Download and verify the signing key
+
+```sh
+curl -fsSL https://jenilv-07.github.io/replay-hawk/apt/apt-signing-key.asc \
+  -o /tmp/replay-hawk-signing-key.asc
+gpg --show-keys --with-fingerprint /tmp/replay-hawk-signing-key.asc
+```
+
+The output must contain this fingerprint:
+
+```text
+F114 42CC FEE7 6A15 5145  DB8A 18F9 3390 33B9 1D2C
+```
+
+Do not continue if the fingerprint differs. Install the verified key:
+
+```sh
+sudo gpg --dearmor --yes \
+  -o /usr/share/keyrings/replay-hawk-archive-keyring.gpg \
+  /tmp/replay-hawk-signing-key.asc
+rm -f /tmp/replay-hawk-signing-key.asc
+```
+
+### 3. Add the repository and install
+
+```sh
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/replay-hawk-archive-keyring.gpg] https://jenilv-07.github.io/replay-hawk/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/replay-hawk.list >/dev/null
+sudo apt-get update
+sudo apt-get install replay-hawk
+```
+
+APT verifies the signed repository metadata and package checksum before
+installation. Continue with [Installation prompts](#installation-prompts).
+
+### Upgrade through APT
+
+```sh
+sudo apt-get update
+sudo apt-get install --only-upgrade replay-hawk
+```
+
+## Option B: install the standalone package offline
+
+### 1. Check the target architecture
 
 Run this command on the offline target:
 
@@ -28,20 +81,22 @@ dpkg --print-architecture
 The result must match the package filename. For example, an `amd64` target
 requires a file ending in `_amd64.deb`.
 
-## 2. Copy and install the package
+### 2. Copy and install the package
 
 Copy the `.deb` to the target using approved removable media or an internal
 file-transfer method. Then verify and install it:
 
 ```sh
-sha256sum replay-hawk_1.0.0-1_amd64.deb
-sudo dpkg -i replay-hawk_1.0.0-1_amd64.deb
+sha256sum replay-hawk_1.0.1-1_amd64.deb
+sudo dpkg -i replay-hawk_1.0.1-1_amd64.deb
 ```
 
 Compare the SHA-256 value with the checksum provided by the package builder.
 `dpkg` installs only the local file and does not access the internet.
 
-During installation, answer these prompts:
+## Installation prompts
+
+During either installation method, answer these prompts:
 
 1. **Network interfaces** — enter interface names separated by spaces, such as
    `ens36 ens37`. List available names with `ip -brief link` or `ls /sys/class/net`.
@@ -53,7 +108,7 @@ During installation, answer these prompts:
 The installer creates `/etc/default/replay-hawk`. The service may remain in a
 failed state until capture files have been added; this is expected.
 
-## 3. Add capture files
+## Add capture files
 
 Copy captures into the managed directory and restrict their permissions:
 
@@ -67,7 +122,7 @@ Both `.pcap` and `.pcapng` extensions are supported. Only regular files in the
 top level of this directory are loaded. Restart the service after adding or
 removing files.
 
-## 4. Start and verify Replay Hawk
+## Start and verify Replay Hawk
 
 ```sh
 sudo systemctl enable --now replay-hawk
@@ -103,12 +158,20 @@ After any manual change, run `sudo systemctl restart replay-hawk`.
 
 ```sh
 sudo systemctl disable --now replay-hawk
-sudo dpkg -r replay-hawk
+sudo apt-get remove replay-hawk
 ```
 
 Removal leaves configuration and PCAP data in place. To remove package
-configuration too, use `sudo dpkg --purge replay-hawk`. Back up and remove
+configuration too, use `sudo apt-get purge replay-hawk`. Back up and remove
 `/var/lib/replay-hawk/pcaps` separately if the captures are no longer needed.
+
+To remove the APT repository as well:
+
+```sh
+sudo rm -f /etc/apt/sources.list.d/replay-hawk.list
+sudo rm -f /usr/share/keyrings/replay-hawk-archive-keyring.gpg
+sudo apt-get update
+```
 
 ## Troubleshooting
 
