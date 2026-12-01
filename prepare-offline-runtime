@@ -8,8 +8,12 @@ binary="${1:-$(command -v tcpreplay || true)}"
     exit 1
 }
 
-mkdir -p vendor/bin vendor/lib
+mkdir -p vendor/bin vendor/lib vendor/share/licenses
 cp -L -- "$binary" vendor/bin/tcpreplay
+
+if [[ -r /usr/share/doc/tcpreplay/copyright ]]; then
+    cp -L /usr/share/doc/tcpreplay/copyright vendor/share/licenses/tcpreplay.copyright
+fi
 
 # Copy non-glibc shared objects. The target must use the same or a newer glibc
 # than the build machine. The dynamic loader and core glibc/NSS files remain
@@ -19,9 +23,15 @@ while IFS= read -r library; do
         ld-linux*|libc.so.*|libdl.so.*|libm.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libnss_*.so.*) continue ;;
     esac
     cp -L -- "$library" "vendor/lib/$(basename "$library")"
+    package="$(dpkg-query -S "$library" 2>/dev/null | head -n1 | cut -d: -f1 || true)"
+    package="${package%%:*}"
+    if [[ -n "$package" && -r "/usr/share/doc/$package/copyright" ]]; then
+        cp -L "/usr/share/doc/$package/copyright" "vendor/share/licenses/$package.copyright"
+    fi
 done < <(ldd "$binary" | awk '/=> \/|^\// { for (i=1; i<=NF; i++) if ($i ~ /^\//) { print $i; break } }' | sort -u)
 
 chmod 0755 vendor/bin/tcpreplay
 chmod 0644 vendor/lib/* 2>/dev/null || true
+chmod 0644 vendor/share/licenses/* 2>/dev/null || true
 echo "Offline runtime prepared in vendor/."
 echo "Build on the oldest Debian release you intend to support."

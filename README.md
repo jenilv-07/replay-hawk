@@ -2,6 +2,9 @@
 
 For offline end-user installation and operation, see [INSTALL.md](INSTALL.md).
 
+Replay Hawk's original source code is available under the [MIT License](LICENSE).
+Bundled third-party components retain their respective upstream licenses.
+
 Replay Hawk continuously replays `.pcap` and `.pcapng` files through multiple
 network interfaces. Installation uses Debian's `debconf` prompts to select the
 interfaces, replay mode, and packet rate. The package carries a private

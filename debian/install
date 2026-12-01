@@ -2,3 +2,4 @@ replay-hawk usr/sbin/
 replay-hawk.service usr/lib/systemd/system/
 vendor/bin/tcpreplay usr/lib/replay-hawk/bin/
 vendor/lib usr/lib/replay-hawk/
+vendor/share/licenses/* usr/share/doc/replay-hawk/third-party/
