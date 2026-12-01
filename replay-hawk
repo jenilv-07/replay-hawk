@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+CONFIG_FILE="/etc/default/replay-hawk"
+[[ -r "$CONFIG_FILE" ]] && source "$CONFIG_FILE"
+
+PCAP_DIR="${PCAP_DIR:-/var/lib/replay-hawk/pcaps}"
+INTERFACES="${INTERFACES:-}"
+MODE="${MODE:-all}"
+PPS="${PPS:-1}"
+REPLAY_DELAY="${REPLAY_DELAY:-2}"
+
+declare -a PIDS=()
+
+log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
+
+cleanup() {
+    trap - TERM INT EXIT
+    log "Stopping replay workers..."
+    for pid in "${PIDS[@]}"; do
+        kill "$pid" 2>/dev/null || true
+    done
+    wait 2>/dev/null || true
+}
+trap cleanup TERM INT EXIT
+
+[[ $EUID -eq 0 ]] || { log "ERROR: must run as root"; exit 1; }
+TCPREPLAY_BIN="/usr/lib/replay-hawk/bin/tcpreplay"
+[[ -x "$TCPREPLAY_BIN" ]] || { log "ERROR: bundled tcpreplay is missing"; exit 1; }
+[[ -d "$PCAP_DIR" ]] || { log "ERROR: PCAP directory not found: $PCAP_DIR"; exit 1; }
+[[ "$PPS" =~ ^[1-9][0-9]*$ ]] || { log "ERROR: PPS must be a positive integer"; exit 1; }
+[[ "$REPLAY_DELAY" =~ ^[0-9]+$ ]] || { log "ERROR: REPLAY_DELAY must be a non-negative integer"; exit 1; }
+[[ "$MODE" == all || "$MODE" == random ]] || { log "ERROR: MODE must be 'all' or 'random'"; exit 1; }
+
+read -r -a IFACES <<< "$INTERFACES"
+(( ${#IFACES[@]} > 0 )) || { log "ERROR: no interfaces configured; run dpkg-reconfigure replay-hawk"; exit 1; }
+for iface in "${IFACES[@]}"; do
+    [[ "$iface" =~ ^[a-zA-Z0-9_.:-]+$ ]] || { log "ERROR: invalid interface name: $iface"; exit 1; }
+    [[ -e "/sys/class/net/$iface" ]] || { log "ERROR: interface not found: $iface"; exit 1; }
+done
+
+mapfile -d '' -t ALL_FILES < <(
+    find "$PCAP_DIR" -maxdepth 1 -type f \( -iname '*.pcap' -o -iname '*.pcapng' \) -print0 | sort -z
+)
+(( ${#ALL_FILES[@]} > 0 )) || { log "ERROR: no PCAP files found in $PCAP_DIR"; exit 1; }
+
+replay_interface() {
+    local iface="$1"
+    shift
+    local files=("$@") file
+    (( ${#files[@]} > 0 )) || { log "[$iface] No files assigned"; return 0; }
+    log "[$iface] Assigned ${#files[@]} files"
+    while true; do
+        for file in "${files[@]}"; do
+            log "[$iface] Replaying $(basename "$file")"
+            if LD_LIBRARY_PATH="/usr/lib/replay-hawk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+                "$TCPREPLAY_BIN" --intf1="$iface" --pps="$PPS" --stats=10 -- "$file"; then
+                log "[$iface] Completed $(basename "$file")"
+            else
+                log "[$iface] ERROR replaying $(basename "$file")"
+            fi
+        done
+        log "[$iface] Restarting assigned files in ${REPLAY_DELAY}s"
+        sleep "$REPLAY_DELAY"
+    done
+}
+
+log "Loaded ${#ALL_FILES[@]} PCAP files; mode=$MODE; interfaces=${IFACES[*]}"
+for i in "${!IFACES[@]}"; do
+    declare -a "FILES_${i}=()"
+done
+
+if [[ "$MODE" == all ]]; then
+    for i in "${!IFACES[@]}"; do
+        declare -n target="FILES_${i}"
+        target=("${ALL_FILES[@]}")
+        unset -n target
+    done
+else
+    for file in "${ALL_FILES[@]}"; do
+        index=$(( RANDOM % ${#IFACES[@]} ))
+        declare -n target="FILES_${index}"
+        target+=("$file")
+        unset -n target
+    done
+fi
+
+for i in "${!IFACES[@]}"; do
+    declare -n assigned="FILES_${i}"
+    replay_interface "${IFACES[$i]}" "${assigned[@]}" &
+    PIDS+=("$!")
+    unset -n assigned
+done
+wait

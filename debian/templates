@@ -1,0 +1,20 @@
+Template: replay-hawk/interfaces
+Type: string
+Default: ens36 ens37
+_Description: Network interfaces used for PCAP replay:
+ Enter one or more existing interface names separated by spaces (for example,
+ ens36 ens37). You can change this later with dpkg-reconfigure replay-hawk.
+
+Template: replay-hawk/mode
+Type: select
+Choices: all, random
+Default: all
+_Description: PCAP distribution mode:
+ In "all" mode every PCAP is replayed on every interface. In "random" mode
+ each PCAP is assigned to one randomly selected interface at service startup.
+
+Template: replay-hawk/pps
+Type: string
+Default: 1
+_Description: Packets per second:
+ Enter the positive integer packet rate passed to tcpreplay for each worker.

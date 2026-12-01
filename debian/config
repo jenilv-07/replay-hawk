@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+
+. /usr/share/debconf/confmodule
+db_input high replay-hawk/interfaces || true
+db_input high replay-hawk/mode || true
+db_input medium replay-hawk/pps || true
+db_go

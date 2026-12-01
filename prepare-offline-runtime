@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+binary="${1:-$(command -v tcpreplay || true)}"
+[[ -n "$binary" && -x "$binary" ]] || {
+    echo "Usage: $0 /path/to/tcpreplay" >&2
+    echo "Install tcpreplay on the BUILD machine, then run this command." >&2
+    exit 1
+}
+
+mkdir -p vendor/bin vendor/lib
+cp -L -- "$binary" vendor/bin/tcpreplay
+
+# Copy non-glibc shared objects. The target must use the same or a newer glibc
+# than the build machine. The dynamic loader and core glibc/NSS files remain
+# supplied by the target Debian base system.
+while IFS= read -r library; do
+    case "$(basename "$library")" in
+        ld-linux*|libc.so.*|libdl.so.*|libm.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|libnss_*.so.*) continue ;;
+    esac
+    cp -L -- "$library" "vendor/lib/$(basename "$library")"
+done < <(ldd "$binary" | awk '/=> \/|^\// { for (i=1; i<=NF; i++) if ($i ~ /^\//) { print $i; break } }' | sort -u)
+
+chmod 0755 vendor/bin/tcpreplay
+chmod 0644 vendor/lib/* 2>/dev/null || true
+echo "Offline runtime prepared in vendor/."
+echo "Build on the oldest Debian release you intend to support."

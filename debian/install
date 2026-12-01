@@ -1,0 +1,4 @@
+replay-hawk usr/sbin/
+replay-hawk.service usr/lib/systemd/system/
+vendor/bin/tcpreplay usr/lib/replay-hawk/bin/
+vendor/lib usr/lib/replay-hawk/

@@ -1,0 +1,8 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+# The private runtime is intentionally self-contained. Do not turn its bundled
+# library SONAMEs back into target-side package dependencies.
+override_dh_shlibdeps:

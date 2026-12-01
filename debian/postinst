@@ -1,0 +1,35 @@
+#!/bin/sh
+set -e
+
+. /usr/share/debconf/confmodule
+db_get replay-hawk/interfaces
+interfaces=$RET
+db_get replay-hawk/mode
+mode=$RET
+db_get replay-hawk/pps
+pps=$RET
+
+case "$interfaces" in
+    ''|*[!a-zA-Z0-9_.:\ -]*)
+        echo "Invalid interface list; use interface names separated by spaces." >&2
+        exit 1
+        ;;
+esac
+case "$pps" in
+    ''|*[!0-9]*|0) echo "PPS must be a positive integer." >&2; exit 1 ;;
+esac
+case "$mode" in all|random) ;; *) echo "Invalid replay mode." >&2; exit 1 ;; esac
+
+umask 022
+cat > /etc/default/replay-hawk <<EOF
+# Managed by dpkg-reconfigure replay-hawk
+INTERFACES="$interfaces"
+MODE="$mode"
+PPS="$pps"
+REPLAY_DELAY="2"
+PCAP_DIR="/var/lib/replay-hawk/pcaps"
+EOF
+
+db_stop
+#DEBHELPER#
+exit 0

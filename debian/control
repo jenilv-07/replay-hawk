@@ -1,0 +1,17 @@
+Source: replay-hawk
+Section: net
+Priority: optional
+Maintainer: Replay Hawk Maintainers <admin@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+
+Package: replay-hawk
+Architecture: any
+Pre-Depends: ${misc:Pre-Depends}
+Depends: ${misc:Depends}, debconf (>= 0.5) | debconf-2.0
+Description: continuously replay PCAP files across network interfaces
+ Replay Hawk includes a private tcpreplay runtime, runs concurrent workers,
+ and continuously replays PCAP
+ files on configured interfaces. Files can be replayed on every interface or
+ randomly distributed between interfaces.

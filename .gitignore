@@ -1,0 +1,22 @@
+# Debian build output
+debian/.debhelper/
+debian/replay-hawk/
+debian/debhelper-build-stamp
+debian/files
+debian/*.debhelper.log
+debian/*.substvars
+*.build
+*.buildinfo
+*.changes
+*.deb
+*.ddeb
+
+# Locally collected offline runtime
+vendor/bin/
+vendor/lib/*
+!vendor/lib/.gitkeep
+
+# Editor and OS files
+*~
+*.swp
+.DS_Store

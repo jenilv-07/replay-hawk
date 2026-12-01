@@ -1,0 +1,21 @@
+[Unit]
+Description=Replay PCAP traffic on configured network interfaces
+Documentation=man:tcpreplay(1)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/replay-hawk
+Restart=on-failure
+RestartSec=5s
+KillMode=control-group
+TimeoutStopSec=30s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/var/lib/replay-hawk/pcaps
+
+[Install]
+WantedBy=multi-user.target
