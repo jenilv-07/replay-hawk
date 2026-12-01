@@ -46,3 +46,20 @@ The target still needs the normal Debian base system (`libc`, `systemd`, Bash,
 and debconf), which are already present on a standard Debian installation. A
 package built on amd64 will not run on arm64, and a package built against a
 newer glibc might not run on an older Debian release.
+
+## Install from the APT repository
+
+After the first GitHub release workflow finishes, Debian and Ubuntu users can
+install the signing key and repository definition with:
+
+```sh
+curl -fsSL https://jenilv-07.github.io/replay-hawk/apt/apt-signing-key.asc \
+  | sudo gpg --dearmor -o /usr/share/keyrings/replay-hawk-archive-keyring.gpg
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/replay-hawk-archive-keyring.gpg] https://jenilv-07.github.io/replay-hawk/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/replay-hawk.list >/dev/null
+sudo apt-get update
+sudo apt-get install replay-hawk
+```
+
+The repository metadata is signed by the dedicated Replay Hawk archive key.
+The APT repository currently publishes `amd64` packages.

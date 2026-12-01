@@ -1,0 +1,98 @@
+name: Build and publish Debian package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release-and-pages
+  cancel-in-progress: false
+
+jobs:
+  build-publish:
+    runs-on: ubuntu-22.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build and repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes build-essential debhelper devscripts tcpreplay apt-utils
+
+      - name: Build offline Debian package
+        run: ./build-deb.sh
+
+      - name: Collect and validate package
+        run: |
+          mkdir -p dist
+          cp ../replay-hawk_*_amd64.deb dist/
+          dpkg-deb --info dist/replay-hawk_*_amd64.deb
+          dpkg-deb --contents dist/replay-hawk_*_amd64.deb
+          sha256sum dist/*.deb | tee dist/SHA256SUMS
+
+      - name: Import APT signing key
+        env:
+          APT_SIGNING_PRIVATE_KEY: ${{ secrets.APT_SIGNING_PRIVATE_KEY }}
+        run: |
+          test -n "$APT_SIGNING_PRIVATE_KEY"
+          printf '%s' "$APT_SIGNING_PRIVATE_KEY" | gpg --batch --import
+
+      - name: Generate signed APT repository
+        run: |
+          package="$(find dist -maxdepth 1 -name '*.deb' -print -quit)"
+          mkdir -p public/apt/pool/main/r/replay-hawk
+          mkdir -p public/apt/dists/stable/main/binary-amd64
+          cp "$package" public/apt/pool/main/r/replay-hawk/
+          cp apt-signing-key.asc public/apt/
+          gpg --batch --yes --dearmor --output public/apt/replay-hawk-archive-keyring.gpg apt-signing-key.asc
+
+          cd public/apt
+          apt-ftparchive packages pool/main/r/replay-hawk > dists/stable/main/binary-amd64/Packages
+          gzip -9 -k dists/stable/main/binary-amd64/Packages
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin="Replay Hawk" \
+            -o APT::FTPArchive::Release::Label="Replay Hawk" \
+            -o APT::FTPArchive::Release::Suite="stable" \
+            -o APT::FTPArchive::Release::Codename="stable" \
+            -o APT::FTPArchive::Release::Architectures="amd64" \
+            -o APT::FTPArchive::Release::Components="main" \
+            -o APT::FTPArchive::Release::Description="Replay Hawk Debian packages" \
+            release dists/stable > dists/stable/Release
+          gpg --batch --yes --armor --detach-sign --output dists/stable/Release.gpg dists/stable/Release
+          gpg --batch --yes --clearsign --output dists/stable/InRelease dists/stable/Release
+          printf '<!doctype html><title>Replay Hawk APT repository</title><h1>Replay Hawk APT repository</h1><p>See the project README for installation instructions.</p>\n' > ../index.html
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/*.deb dist/SHA256SUMS \
+            --title "Replay Hawk ${GITHUB_REF_NAME}" \
+            --generate-notes
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload APT repository
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Deploy APT repository
+        id: deployment
+        uses: actions/deploy-pages@v4
